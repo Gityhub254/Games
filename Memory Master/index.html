@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Game</title>
+<style>
+body { font-family: Arial, sans-serif; background-color: #2c3e50; display: flex; justify-content: center; align-items: center; flex-direction: column; min-height: 100vh; margin: 0; padding-bottom: 100px; }
+h1 { color: #ecf0f1; text-align: center; margin: 20px 0; }
+.game-container { display: grid; grid-template-columns: repeat(4, 100px); grid-gap: 15px; margin-bottom: 20px; }
+.card { width: 100px; height: 100px; background-color: #3498db; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 50px; color: #fff; cursor: pointer; transform: rotateY(0deg); transition: transform 0.5s, background-color 0.5s; user-select: none; }
+.card.flipped { background-color: #ecf0f1; color: #2c3e50; transform: rotateY(180deg); }
+.message { margin-bottom: 10px; color: #2ecc71; font-size: 24px; text-align: center; opacity: 0; transition: opacity 0.5s; }
+.message.show { opacity: 1; }
+.message.wrong { color: #e74c3c; }
+.controls { margin-top: 20px; display: flex; gap: 20px; justify-content: center; align-items: center; color: #ecf0f1; font-size: 20px; }
+button { padding: 10px 20px; font-size: 16px; border-radius: 8px; border: none; cursor: pointer; background-color: #e74c3c; color: #fff; transition: background-color 0.3s; }
+button:hover { background-color: #c0392b; }
+</style>
+</head>
+<body>
+
+<h1>Memory Game</h1>
+<div class="message" id="popupMessage"></div>
+<div class="game-container" id="gameContainer"></div>
+<div class="message" id="winMessage">You Win! 🎉</div>
+
+<div class="controls">
+    <div>Time: <span id="timer">0:00</span></div>
+    <div>Best: <span id="bestTime">--:--</span></div>
+    <button id="resetBtn">Restart Game</button>
+    <button onclick="toggleMusic()">Mute/Unmute Music</button>
+</div>
+
+<audio id="bgMusic" src="peacful background music.mp3" autoplay loop></audio>
+
+<script>
+const cardsArray = ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼'];
+let flippedCards = [];
+let matchedCards = [];
+let timerInterval;
+let time = 0;
+let bestTime = null;
+
+const gameContainer = document.getElementById('gameContainer');
+const popupMessage = document.getElementById('popupMessage');
+const winMessage = document.getElementById('winMessage');
+const timerDisplay = document.getElementById('timer');
+const bestTimeDisplay = document.getElementById('bestTime');
+const resetBtn = document.getElementById('resetBtn');
+const bgMusic = document.getElementById('bgMusic');
+
+function toggleMusic() {
+    if (bgMusic.paused) bgMusic.play();
+    else bgMusic.pause();
+}
+
+function fadeOut(audio, duration = 500) {
+    const step = audio.volume / (duration / 50);
+    const fade = setInterval(() => {
+        if (audio.volume - step > 0) audio.volume -= step;
+        else { audio.volume = 0; clearInterval(fade); audio.pause(); }
+    }, 50);
+}
+
+function fadeIn(audio, duration = 500, targetVolume = 1) {
+    audio.volume = 0;
+    audio.play();
+    const step = targetVolume / (duration / 50);
+    const fade = setInterval(() => {
+        if (audio.volume + step < targetVolume) audio.volume += step;
+        else { audio.volume = targetVolume; clearInterval(fade); }
+    }, 50);
+}
+
+function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+}
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2,'0')}`;
+}
+
+function startTimer() {
+    clearInterval(timerInterval);
+    time = 0;
+    timerDisplay.innerText = formatTime(time);
+    timerInterval = setInterval(() => {
+        time++;
+        timerDisplay.innerText = formatTime(time);
+    }, 1000);
+}
+
+function stopTimer() { clearInterval(timerInterval); }
+
+function showPopup(text, isWrong=false) {
+    popupMessage.innerText = text;
+    popupMessage.className = 'message show' + (isWrong ? ' wrong' : '');
+    setTimeout(() => { popupMessage.className = 'message'; }, 800);
+}
+
+function createCards() {
+    // Duplicate and shuffle cards each time to avoid patterns
+    let newCards = [...cardsArray, ...cardsArray];
+    shuffle(newCards);
+
+    gameContainer.innerHTML = '';
+    winMessage.classList.remove('show');
+    flippedCards = [];
+    matchedCards = [];
+    startTimer();
+
+    newCards.forEach((emoji, index) => {
+        const card = document.createElement('div');
+        card.classList.add('card'); // all cards closed
+        card.dataset.emoji = emoji;
+        card.dataset.index = index;
+        card.innerText = '';
+        gameContainer.appendChild(card);
+    });
+
+    const cards = document.querySelectorAll('.card');
+    cards.forEach(card => card.addEventListener('click', flipCard));
+}
+
+function closeAllCards(callback) {
+    const cards = document.querySelectorAll('.card');
+    cards.forEach(card => {
+        card.classList.remove('flipped');
+        card.innerText = '';
+    });
+    setTimeout(callback, 400); // wait 0.4s for close animation before shuffle
+}
+
+function flipCard() {
+    // Ignore clicks on matched cards
+    if (matchedCards.includes(this.dataset.index)) return;
+
+    // Toggle flip if already flipped (unmatched only)
+    if (this.classList.contains('flipped')) {
+        this.classList.remove('flipped');
+        this.innerText = '';
+        flippedCards = flippedCards.filter(c => c !== this);
+        return;
+    }
+
+    // Prevent flipping more than 2 cards at a time
+    if (flippedCards.length === 2) return;
+
+    // Flip card
+    this.classList.add('flipped');
+    this.innerText = this.dataset.emoji;
+    flippedCards.push(this);
+
+    if (flippedCards.length === 2) setTimeout(checkMatch, 500);
+}
+
+function checkMatch() {
+    const [card1, card2] = flippedCards;
+    if (card1.dataset.emoji === card2.dataset.emoji) {
+        matchedCards.push(card1.dataset.index, card2.dataset.index);
+        showPopup('Match!');
+    } else {
+        card1.classList.remove('flipped');
+        card2.classList.remove('flipped');
+        card1.innerText = '';
+        card2.innerText = '';
+        showPopup('Try Again!', true);
+    }
+    flippedCards = [];
+    if (matchedCards.length === cardsArray.length * 2) {
+        winMessage.classList.add('show');
+        stopTimer();
+        if (bestTime === null || time < bestTime) {
+            bestTime = time;
+            bestTimeDisplay.innerText = formatTime(bestTime);
+        }
+    }
+}
+
+// Reset: close all cards first, then shuffle and start
+resetBtn.addEventListener('click', () => {
+    fadeOut(bgMusic, 300);
+    closeAllCards(() => {
+        createCards();
+        fadeIn(bgMusic, 300, 1);
+    });
+});
+
+// Start game closed and randomized
+createCards();
+</script>
+
+</body>
+</html>
